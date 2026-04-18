@@ -1,54 +1,61 @@
-This Python script exports all the OneNote notebooks linked to your Microsoft account to HTML files.
+# OneNote → Apple Notes Importer
 
-## Setup
-In order to run the script, you must first do the following:
-1. Clone the repo using `git clone https://github.com/Danmou/onenote_export.git`
-2. Go to https://aad.portal.azure.com/ and log in with your Microsoft account.
-3. Select "Azure Active Directory" and then "App registrations" under "Manage".
-4. Select "New registration". Choose any name, set "Supported account types" to "Accounts in any 
-   organizational directory and personal Microsoft accounts" and under "Redirect URI", select Web 
-   and enter `http://localhost:5000/getToken`. Register.
-5. Copy "Application (client) ID" and paste it as `client_id` in `config.yaml`.
-6. Select "Certificates & secrets" under "Manage". Press "New client secret", choose a name and 
-   confirm.
-7. Copy the client secret and paste it as `secret` in `config.yaml`.
-8. Select "API permissions" under "Manage". Press "Add a permission", scroll down and select OneNote, 
-   choose "Delegated permissions" and check "Notes.Read" and "Notes.Read.All". Press "Add 
-   permissions".
-9. Make sure you have Python 3.7 (or newer) installed and install the dependencies using the command 
-   `pip install -r requirements.txt`.
+Converts OneNote notebooks exported as PDF into Apple Notes via the ENEX import format. Handles handwritten notes, renders each page as an image, runs OCR to make handwriting searchable, and preserves the original note creation dates.
 
-## Running
-In a terminal, navigate to the directory where this script is located and run it using 
-`python onenote_export.py`. This will start a local web server on port 5000. 
-In your browser navigate to http://localhost:5000 and log in to your Microsoft account. 
-The first time you do it, you will also have to accept that the app can read your OneNote notes. 
-(This does not give any third parties access to your data, as long as you don't share the client id 
-and secret you created on the Azure portal). After this, go back to the terminal to follow the progress.
+## Requirements
 
-To change the destination directory use the `--outdir` option:
+- macOS 14.2 (Sonoma) or later
+- Python 3.8+
+- Dependencies: `pip install -r requirements.txt`
+
+## Exporting from OneNote
+
+### Single section
+On any platform: **File → Export → Export as PDF**
+
+### Full notebook (multiple sections)
+OneNote for Windows supports exporting an entire notebook. Export each section as a separate PDF and place all PDFs in one folder.
+
+> OneNote for Mac does not support full notebook PDF export — use Windows if you need to export multiple sections at once.
+
+## Usage
+
+### Single section
 ```bash
-python onenote_export.py --outdir /path/to/outdir
+python3 pdf_to_apple_notes.py /path/to/Section.pdf
 ```
 
-To download only a subset of your notes, use the `--select` option:
+### Full notebook (directory of PDFs)
 ```bash
-# Download one notebook
-python onenote_export.py --select 'mynotebook'
-# All matrix-related notes in the 'Linear Algebra' section of the 'Math' notebook.
-python onenote_export.py --select 'math/linear algebra/*matrix*'
+python3 pdf_to_apple_notes.py /path/to/sections/
 ```
-Select is case insensitive and supports wildcards.
+Each PDF becomes a separate `.enex` file in `~/Downloads/enex/`.
 
-## Output
-The notebooks will each become a subdirectory of the `output` folder, with further subdirectories 
-for the sections within each notebook and the pages within each section. Each page is a directory 
-containing the HTML file `main.html` and two directories `images` and `attachments` (if necessary) 
-for the images and attachments. Any sub-pages will be subdirectories within this one.
+### Options
+```
+--out        Output .enex file (single PDF) or directory (multiple PDFs)
+--dry-run    Preview detected notes without generating output
+--no-ocr     Skip OCR (faster, handwriting won't be searchable)
+--dpi        Render resolution, default 150
+--count N    Generate only the first N notes (for testing)
+--start N    Skip the first N-1 notes (for resuming after a failure)
+```
 
-## Note
-Microsoft limits how many requests you can do within a given time period. Therefore, if you have many 
-notes you might eventually see messages like this in the terminal: "Too many requests, waiting 20s and 
-trying again." This is not a problem, but it means the entire process can take a while. Also, the login 
-session can expire after a while, which results in a TokenExpiredError. If this happens, simply reload 
-`http://localhost:5000` and the script will continue (skipping the files it already downloaded).
+## Importing into Apple Notes
+
+1. Open **Apple Notes**
+2. **File → Import Notes…**
+3. Select the generated `.enex` file
+4. When importing a full notebook, import each section's `.enex` separately and choose a destination folder matching the section name — this recreates your notebook structure
+
+## How it works
+
+1. Parses the PDF to detect note boundaries using the date/time header OneNote prints on the first page of each note
+2. Renders each page as a JPEG using PyMuPDF
+3. Runs OCR via the macOS Vision framework (same engine as Live Text)
+4. Writes a `.enex` (Evernote Export XML) file with images embedded as base64 and OCR text included in the note body
+5. Apple Notes imports `.enex` natively, embedding images and honoring the `<created>` date for each note
+
+## License
+
+MIT
